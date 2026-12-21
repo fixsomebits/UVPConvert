@@ -1,0 +1,134 @@
+FixSomeBits UVPConvert
+Converter for answering machine announcements (uvp files) to WAV/MP3 and back
+Copyright (C) 2026 Markus Debus
+https://github.com/fixsomebits/UVPConvert
+
+fixsomebits is a private, non-commercial hobby project.
+Website: https://www.fixsomebits.net  -  Contact: info@fixsomebits.net
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version (GPL-3.0-or-later).
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+Public License (file LICENSE) for more details.
+
+--------------------------------------------------------------------------
+Additional terms under section 7 of the GNU GPL version 3
+--------------------------------------------------------------------------
+
+1. Attribution - section 7(b)
+   If you convey this program or a work based on it, you must
+   a) keep the copyright notices, the SPDX lines in the source files and
+      this NOTICE file, and
+   b) show the following attribution in the Appropriate Legal Notices of
+      the work (for example in its About dialog) or, if the work has no
+      interactive user interface, in the documentation that accompanies it:
+
+          Based on FixSomeBits UVPConvert by Markus Debus
+          https://github.com/fixsomebits/UVPConvert
+
+2. Modified versions - section 7(c)
+   Modified versions must be marked as changed and must not be presented
+   as the original FixSomeBits UVPConvert.
+
+FRITZ!Box is a trademark of its respective owner. This project is not
+affiliated with or endorsed by the manufacturer.
+
+--------------------------------------------------------------------------
+Disclaimer / Haftungsausschluss
+--------------------------------------------------------------------------
+
+(EN) This software is provided free of charge as a private, non-commercial
+project, WITHOUT ANY WARRANTY. Use it at your own risk and keep a copy of
+your original announcement files. Liability is limited to intent and gross
+negligence as far as the law allows; mandatory statutory liability remains
+unaffected. Sections 15 to 17 of the GNU GPL v3 apply in addition.
+
+(DE) Diese Software wird unentgeltlich als privates, nicht-kommerzielles
+Projekt bereitgestellt, ohne Gewähr für Fehlerfreiheit, Eignung für einen
+bestimmten Zweck oder ununterbrochenen Betrieb. Die Nutzung erfolgt auf
+eigenes Risiko; bewahren Sie eine Kopie Ihrer ursprünglichen Ansagedateien
+auf. Der Autor haftet nur für Vorsatz und grobe Fahrlässigkeit (§§ 521,
+523, 524 BGB); zwingende gesetzliche Haftung bleibt unberührt. Ergänzend
+gelten die Abschnitte 15 bis 17 der GNU GPL v3.
+
+--------------------------------------------------------------------------
+Third-party software
+--------------------------------------------------------------------------
+
+This program includes Speex 1.2.1 (libspeex), https://github.com/xiph/speex,
+licensed under the following terms:
+
+Copyright 2002-2008 	Xiph.org Foundation
+Copyright 2002-2008 	Jean-Marc Valin
+Copyright 2005-2007	Analog Devices Inc.
+Copyright 2005-2008	Commonwealth Scientific and Industrial Research
+                        Organisation (CSIRO)
+Copyright 1993, 2002, 2006 David Rowe
+Copyright 2003 		EpicGames
+Copyright 1992-1994	Jutta Degener, Carsten Bormann
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------
+
+This program includes minimp3 (https://github.com/lieff/minimp3) by lieff,
+dedicated to the public domain under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+
+--------------------------------------------------------------------------
+
+This program includes LAME 3.100 (libmp3lame), https://lame.sourceforge.io/,
+Copyright (c) the LAME project and its contributors, licensed under the
+GNU Library General Public License version 2 or (at your option) any later
+version. The library is used unmodified and is linked statically; its
+complete source code is included in the source code of this program
+(third_party/lame) and can be obtained from
+https://github.com/fixsomebits/UVPConvert, so the program can be relinked
+with a modified version of the library. The full license text is in
+third_party/lame/COPYING (in the release archive: licenses/LAME-LGPL.txt).
+
+--------------------------------------------------------------------------
+Compiler runtime libraries
+--------------------------------------------------------------------------
+
+The compiled program contains parts of the runtime libraries of the
+compiler it was built with. They are not part of this project:
+
+  * MinGW-w64 / GCC builds (the released program): the GCC runtime
+    libraries (libgcc, libstdc++; GPL-3.0 with the GCC Runtime Library
+    Exception, which allows the compiled program to be distributed under
+    any license) and the mingw-w64 runtime including winpthreads (several
+    permissive licenses, see the file licenses/COPYING.MinGW-w64-runtime.txt).
+  * Microsoft Visual C++ builds: the Microsoft C/C++ runtime, linked
+    statically; its redistribution is covered by the Visual Studio
+    license terms.

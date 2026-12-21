@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FixSomeBits UVPConvert - shared version resource (include after defining
+// FSB_RC_DESCRIPTION, FSB_RC_INTERNAL and FSB_RC_ORIGINAL)
+// Copyright (c) 2026 Markus Debus
+
+#include <winver.h>
+#include "../src/version.h"
+
+1 ICON "UVPConvert.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     FSB_VERSION_MAJOR, FSB_VERSION_MINOR, FSB_VERSION_PATCH, FSB_VERSION_BUILD
+PRODUCTVERSION  FSB_VERSION_MAJOR, FSB_VERSION_MINOR, FSB_VERSION_PATCH, FSB_VERSION_BUILD
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      FSB_COMPANY
+            VALUE "FileDescription",  FSB_RC_DESCRIPTION
+            VALUE "FileVersion",      FSB_VERSION_FULL
+            VALUE "InternalName",     FSB_RC_INTERNAL
+            VALUE "LegalCopyright",   FSB_COPYRIGHT
+            VALUE "OriginalFilename", FSB_RC_ORIGINAL
+            VALUE "ProductName",      FSB_PRODUCT_NAME
+            VALUE "ProductVersion",   FSB_VERSION_FULL
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

@@ -1,0 +1,10 @@
+build/
+out/
+*.exe
+*.obj
+*.o
+*.res
+*.wav
+*.uvp
+.vs/
+CMakeSettings.json

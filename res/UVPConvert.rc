@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FixSomeBits UVPConvert - resources of the GUI program
+// Copyright (c) 2026 Markus Debus
+
+#define FSB_RC_DESCRIPTION "UVPConvert - answering machine announcement converter"
+#define FSB_RC_INTERNAL    "UVPConvert"
+#define FSB_RC_ORIGINAL    "UVPConvert.exe"
+#include "version_common.rc"
+
+1 24 "UVPConvert.manifest"
