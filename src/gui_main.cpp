@@ -8,6 +8,9 @@
 #ifndef _UNICODE
 #define _UNICODE
 #endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601 // task dialog declarations
+#endif
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -755,10 +758,48 @@ bool PickFolder(fs::path& out) {
     return ok;
 }
 
+// About dialog: a task dialog, so that the links can be clicked.
+HRESULT CALLBACK AboutCallback(HWND h, UINT msg, WPARAM, LPARAM lp, LONG_PTR) {
+    if (msg == TDN_HYPERLINK_CLICKED && lp)
+        ShellExecuteW(h, L"open", reinterpret_cast<LPCWSTR>(lp), nullptr, nullptr, SW_SHOWNORMAL);
+    return S_OK;
+}
+
 void ShowAbout() {
-    std::wstring text = Widen(FSB_PRODUCT_NAME) + L" " + Widen(FSB_VERSION_STRING) + L"\n" + Widen(FSB_COPYRIGHT) +
-                        L"\n\n" + T(S_ABOUT);
-    MessageBoxW(g.wnd, text.c_str(), Widen(FSB_PRODUCT_NAME).c_str(), MB_OK | MB_ICONINFORMATION);
+    const std::wstring title = Widen(FSB_PRODUCT_NAME);
+    const std::wstring heading = title + L" " + Widen(FSB_VERSION_STRING);
+    const std::wstring content = Widen(FSB_COPYRIGHT) + L"\n\n" + T(S_ABOUT);
+
+    typedef HRESULT(WINAPI * TaskDialogIndirectFn)(const TASKDIALOGCONFIG*, int*, int*, BOOL*);
+    HMODULE cc = GetModuleHandleW(L"comctl32.dll");
+    TaskDialogIndirectFn taskDialog = cc ? reinterpret_cast<TaskDialogIndirectFn>(
+                                               reinterpret_cast<void*>(GetProcAddress(cc, "TaskDialogIndirect")))
+                                         : nullptr;
+    if (taskDialog) {
+        TASKDIALOGCONFIG c = {};
+        c.cbSize = sizeof(c);
+        c.hwndParent = g.wnd;
+        c.hInstance = g.inst;
+        c.dwFlags = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
+        c.dwCommonButtons = TDCBF_OK_BUTTON;
+        c.pszWindowTitle = title.c_str();
+        c.pszMainIcon = MAKEINTRESOURCEW(1); // program icon
+        c.pszMainInstruction = heading.c_str();
+        c.pszContent = content.c_str();
+        c.pfCallback = AboutCallback;
+        if (SUCCEEDED(taskDialog(&c, nullptr, nullptr, nullptr))) return;
+    }
+
+    // Fallback without task dialog: plain message box, links shown as text.
+    std::wstring plain = heading + L"\n" + content;
+    for (size_t a; (a = plain.find(L"<a href=\"")) != std::wstring::npos;) {
+        const size_t q = plain.find(L"\">", a);
+        const size_t e = plain.find(L"</a>", a);
+        if (q == std::wstring::npos || e == std::wstring::npos) break;
+        plain.erase(e, 4);
+        plain.erase(a, q + 2 - a);
+    }
+    MessageBoxW(g.wnd, plain.c_str(), title.c_str(), MB_OK | MB_ICONINFORMATION);
 }
 
 // ---------------------------------------------------------------------------

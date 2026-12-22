@@ -94,13 +94,17 @@ const Pair kTexts[S_COUNT] = {
     {L"Tipp: uvp-Datei als uvp.<AB-Nr>.000 in den voicebox-Ordner des Routers kopieren und den Router neu starten.",
      L"Tip: copy the uvp file as uvp.<AB no>.000 into the voicebox folder of the router and restart the router."},
     {L"Wandelt Anrufbeantworter-Ansagen (uvp-Dateien, wie sie die FRITZ!Box verwendet) in WAV und MP3 um und zurück.\n\n"
-     L"Lizenz: GNU GPL v3 oder neuer (siehe LICENSE und NOTICE)\n"
-     L"https://github.com/fixsomebits/UVPConvert\ninfo@fixsomebits.net\n\n"
+     L"Lizenz: GNU GPL v3 oder neuer (siehe LICENSE und NOTICE)\n\n"
+     L"Projektseite: <a href=\"https://github.com/fixsomebits/UVPConvert\">github.com/fixsomebits/UVPConvert</a>\n"
+     L"Website: <a href=\"https://www.fixsomebits.net\">www.fixsomebits.net</a>\n"
+     L"Kontakt: <a href=\"mailto:info@fixsomebits.net\">info@fixsomebits.net</a>\n\n"
      L"Enthält Speex (BSD-Lizenz), minimp3 (CC0) und LAME (LGPL) – siehe NOTICE.\n\n"
      L"FRITZ!Box ist eine Marke des jeweiligen Inhabers. Dieses Projekt steht in keiner Verbindung zum Hersteller.",
      L"Converts answering machine announcements (uvp files, as used by the FRITZ!Box) to WAV and MP3 and back.\n\n"
-     L"License: GNU GPL v3 or later (see LICENSE and NOTICE)\n"
-     L"https://github.com/fixsomebits/UVPConvert\ninfo@fixsomebits.net\n\n"
+     L"License: GNU GPL v3 or later (see LICENSE and NOTICE)\n\n"
+     L"Project page: <a href=\"https://github.com/fixsomebits/UVPConvert\">github.com/fixsomebits/UVPConvert</a>\n"
+     L"Website: <a href=\"https://www.fixsomebits.net\">www.fixsomebits.net</a>\n"
+     L"Contact: <a href=\"mailto:info@fixsomebits.net\">info@fixsomebits.net</a>\n\n"
      L"Includes Speex (BSD license), minimp3 (CC0) and LAME (LGPL) – see NOTICE.\n\n"
      L"FRITZ!Box is a trademark of its respective owner. This project is not affiliated with the manufacturer."},
     {L"Anrufbeantworter-Ansagen (uvp, WAV, MP3) umwandeln, anhören und verbessern",

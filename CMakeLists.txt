@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Markus Debus
 
 cmake_minimum_required(VERSION 3.16)
-project(UVPConvert VERSION 1.2.8 LANGUAGES C CXX)
+project(UVPConvert VERSION 1.2.9 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
