@@ -12,7 +12,7 @@ struct Pair {
     const wchar_t* en;
 };
 
-const Pair kTexts[S_COUNT] = {
+const Pair kTexts[] = {
     {L"Dateien", L"Files"},
     {L"Dateien hinzufügen…", L"Add files…"},
     {L"Ordner hinzufügen…", L"Add folder…"},
@@ -115,7 +115,11 @@ const Pair kTexts[S_COUNT] = {
     {L"WAV", L"WAV"},
     {L"MP3", L"MP3"},
     {L"MP3-Bitrate", L"MP3 bit rate"},
+    {L"Sprache", L"Language"},
+    {L"Automatisch", L"Automatic"},
 };
+
+static_assert(sizeof(kTexts) / sizeof(kTexts[0]) == S_COUNT, "one text pair per Str value");
 
 bool g_german = true;
 
@@ -123,5 +127,6 @@ bool g_german = true;
 
 const wchar_t* T(Str id) { return g_german ? kTexts[id].de : kTexts[id].en; }
 void SelectLanguage(bool german) { g_german = german; }
+bool IsGerman() { return g_german; }
 
 } // namespace fsb

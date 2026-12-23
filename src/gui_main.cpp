@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <filesystem>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -64,6 +65,7 @@ enum : int {
     IDC_LBL_RATE, IDC_RATE, IDC_LBL_BITRATE, IDC_BITRATE, IDC_SILENCE, IDC_LBL_NAME, IDC_NAME, IDC_DTX, IDC_DTX_V,
     IDC_LBL_DTX_U,
     IDC_ABOUT, IDC_PROGRESS, IDC_OPENDIR, IDC_CONVERT, IDC_STATUS,
+    IDC_LANG,
 };
 
 enum : UINT_PTR { TIMER_PREVIEW = 1, TIMER_PLAY = 2 };
@@ -112,6 +114,7 @@ struct App {
     DWORD playStart = 0;
     double playSeconds = 0;
     fs::path lastOutDir;
+    int langMode = 0;            // 0 = automatic (Windows display language), 1 = German, 2 = English
 } g;
 
 int S(int v) { return MulDiv(v, g.dpi, 96); }
@@ -310,6 +313,36 @@ void ApplyPreset(int preset) {
 // Persistent settings (HKCU\Software\fixsomebits\UVPConvert)
 // ---------------------------------------------------------------------------
 const wchar_t kRegKey[] = L"Software\\fixsomebits\\UVPConvert";
+
+// User interface language: value "Language" = "auto" (default), "de" or "en".
+const wchar_t* const kLangValues[] = {L"auto", L"de", L"en"};
+
+int ReadLanguageSetting() {
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRegKey, 0, KEY_READ, &k) != ERROR_SUCCESS) return 0;
+    wchar_t buf[16];
+    DWORD size = sizeof(buf), type = 0;
+    int mode = 0;
+    if (RegQueryValueExW(k, L"Language", nullptr, &type, reinterpret_cast<BYTE*>(buf), &size) == ERROR_SUCCESS &&
+        type == REG_SZ) {
+        buf[15] = 0;
+        for (int i = 1; i < 3; ++i)
+            if (_wcsicmp(buf, kLangValues[i]) == 0) mode = i;
+    }
+    RegCloseKey(k);
+    return mode;
+}
+
+void SaveLanguageSetting(HKEY k) {
+    const wchar_t* v = kLangValues[g.langMode >= 0 && g.langMode < 3 ? g.langMode : 0];
+    RegSetValueExW(k, L"Language", 0, REG_SZ, reinterpret_cast<const BYTE*>(v), DWORD((wcslen(v) + 1) * sizeof(wchar_t)));
+}
+
+void ApplyLanguageMode() {
+    if (g.langMode == 1) SelectLanguage(true);
+    else if (g.langMode == 2) SelectLanguage(false);
+    else SelectLanguage(PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN);
+}
 struct Persist {
     int id;
     const wchar_t* name; // registry value name (stable across versions)
@@ -350,6 +383,7 @@ void SaveSettings() {
         RegSetValueExW(k, pe.name, 0, REG_SZ, reinterpret_cast<const BYTE*>(v.c_str()),
                        DWORD((v.size() + 1) * sizeof(wchar_t)));
     }
+    SaveLanguageSetting(k);
     WINDOWPLACEMENT wp = {};
     wp.length = sizeof(wp);
     if (GetWindowPlacement(g.wnd, &wp))
@@ -977,11 +1011,25 @@ void LayoutRows(const std::vector<Row>& rows, int gx, int gy, int gw) {
 
 int HeaderHeight() { return S(66); }
 
+// Position of the language selection in the header (top right, below the version line).
+RECT LangComboRect() {
+    RECT rc;
+    GetClientRect(g.wnd, &rc);
+    const int w = S(130);
+    return RECT{rc.right - S(16) - w, S(26), rc.right - S(16), S(26) + S(23)};
+}
+
 void PaintHeader(HDC dc) {
     RECT rc;
     GetClientRect(g.wnd, &rc);
     const int hh = HeaderHeight() - S(10);
     RECT band = {0, 0, rc.right, hh};
+    if (HWND lang = Ctl(IDC_LANG)) {
+        RECT cr;
+        GetWindowRect(lang, &cr);
+        MapWindowPoints(nullptr, g.wnd, reinterpret_cast<POINT*>(&cr), 2);
+        ExcludeClipRect(dc, cr.left, cr.top, cr.right, cr.bottom);
+    }
     HBRUSH b = CreateSolidBrush(RGB(0xF6, 0xF8, 0xFB));
     FillRect(dc, &band, b);
     DeleteObject(b);
@@ -994,17 +1042,23 @@ void PaintHeader(HDC dc) {
     const int tx = S(14) + S(40) + S(12);
     HGDIOBJ of = SelectObject(dc, g.fontTitle);
     SetTextColor(dc, RGB(0x1F, 0x23, 0x28));
-    RECT t1 = {tx, S(6), rc.right - S(220), S(32)};
+    RECT t1 = {tx, S(6), rc.right - S(270), S(32)};
     DrawTextW(dc, L"UVPConvert", -1, &t1, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_BOTTOM);
     SelectObject(dc, g.font);
     SetTextColor(dc, RGB(0x57, 0x60, 0x6A));
-    RECT t2 = {tx, S(32), rc.right - S(220), hh - S(4)};
+    RECT t2 = {tx, S(32), rc.right - S(270), hh - S(4)};
     DrawTextW(dc, T(S_SUBTITLE), -1, &t2, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
     SelectObject(dc, g.fontSmall);
     SetTextColor(dc, RGB(0x8C, 0x95, 0x9F));
     const std::wstring ver = L"Version " + Widen(FSB_VERSION_STRING) + L"  ·  fixsomebits";
-    RECT t3 = {rc.right - S(260), 0, rc.right - S(16), hh};
+    RECT t3 = {rc.right - S(260), S(6), rc.right - S(16), S(24)};
     DrawTextW(dc, ver.c_str(), -1, &t3, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+    // Label in front of the language selection (the combo box itself is a child window)
+    SelectObject(dc, g.font);
+    SetTextColor(dc, RGB(0x57, 0x60, 0x6A));
+    const RECT lr = LangComboRect();
+    RECT t4 = {lr.left - S(110), lr.top, lr.left - S(8), lr.top + S(23)};
+    DrawTextW(dc, T(S_LBL_LANG), -1, &t4, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     SelectObject(dc, of);
 }
 
@@ -1018,6 +1072,8 @@ void Layout() {
     const int cx = rc.right, cy = rc.bottom - statusH;
     const int m = S(12), gap = S(8);
     const int headerH = HeaderHeight();
+    const RECT lr = LangComboRect();
+    MoveWindow(Ctl(IDC_LANG), lr.left, lr.top, lr.right - lr.left, S(120), TRUE);
 
     const int bottomH = S(32);
     const int optH = S(24) + 8 * S(28) + S(8);
@@ -1222,6 +1278,12 @@ void CreateControls() {
     g.status = CreateWindowExW(0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0, 0, 0, g.wnd,
                                reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_STATUS)), g.inst, nullptr);
 
+    HWND lang = Make(C::Combo, IDC_LANG, L"");
+    SendMessageW(lang, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(T(S_LANG_AUTO)));
+    SendMessageW(lang, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Deutsch"));
+    SendMessageW(lang, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"English"));
+    SetComboSel(IDC_LANG, g.langMode);
+
     for (int id : {IDC_GRP_FILES, IDC_GRP_PREVIEW, IDC_GRP_SOUND, IDC_GRP_FILTER, IDC_GRP_OUTPUT})
         SetWindowPos(Ctl(id), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
@@ -1239,6 +1301,64 @@ void CreateControls() {
     EnableWindow(Ctl(IDC_PLAYORIG), FALSE);
     EnableWindow(Ctl(IDC_PLAYRES), FALSE);
     EnableWindow(Ctl(IDC_OPENDIR), FALSE);
+}
+
+// Texts of controls that are set once in CreateControls(); used to switch the language at run time.
+struct UiText {
+    int id;
+    Str text;
+};
+const UiText kUiTexts[] = {
+    {IDC_GRP_FILES, S_GRP_FILES}, {IDC_ADD, S_BTN_ADD}, {IDC_ADDDIR, S_BTN_ADDDIR}, {IDC_REMOVE, S_BTN_REMOVE},
+    {IDC_CLEAR, S_BTN_CLEAR}, {IDC_GRP_PREVIEW, S_GRP_PREVIEW}, {IDC_PLAYORIG, S_BTN_PLAYORIG},
+    {IDC_PLAYRES, S_BTN_PLAYRES}, {IDC_STOP, S_BTN_STOP}, {IDC_GRP_SOUND, S_GRP_SOUND},
+    {IDC_LBL_PRESET, S_LBL_PRESET}, {IDC_NORMALIZE, S_CHK_NORMALIZE}, {IDC_LBL_GAIN, S_LBL_GAIN},
+    {IDC_COMPRESS, S_CHK_COMPRESS}, {IDC_LBL_RATIO, S_LBL_RATIO}, {IDC_GATE, S_CHK_GATE}, {IDC_TRIM, S_CHK_TRIM},
+    {IDC_LBL_FADEIN, S_LBL_FADEIN}, {IDC_LBL_FADEOUT, S_LBL_FADEOUT}, {IDC_GRP_FILTER, S_GRP_FILTER},
+    {IDC_HP, S_CHK_HP}, {IDC_LP, S_CHK_LP}, {IDC_LBL_BASS, S_LBL_BASS}, {IDC_LBL_BASS_AT, S_LBL_AT},
+    {IDC_LBL_TREBLE, S_LBL_TREBLE}, {IDC_LBL_TREBLE_AT, S_LBL_AT}, {IDC_LBL_EQ, S_LBL_EQ},
+    {IDC_LBL_EQHINT, S_LBL_EQHINT}, {IDC_GRP_OUTPUT, S_GRP_OUTPUT}, {IDC_LBL_TARGET, S_LBL_TARGET},
+    {IDC_LBL_OUTDIR, S_LBL_OUTDIR}, {IDC_OVERWRITE, S_CHK_OVERWRITE}, {IDC_LBL_RATE, S_LBL_RATE},
+    {IDC_LBL_BITRATE, S_LBL_BITRATE}, {IDC_LBL_NAME, S_LBL_NAME}, {IDC_DTX, S_CHK_DTX},
+    {IDC_SILENCE, S_CHK_SILENCE}, {IDC_ABOUT, S_BTN_INFO}, {IDC_OPENDIR, S_BTN_OPENDIR},
+    {IDC_CONVERT, S_BTN_CONVERT},
+};
+
+// Replaces the first n entries of a combo box and keeps its selection.
+void ReplaceComboItems(int id, std::initializer_list<Str> texts) {
+    HWND h = Ctl(id);
+    const int sel = ComboSel(id);
+    int i = 0;
+    for (Str t : texts) {
+        SendMessageW(h, CB_DELETESTRING, i, 0);
+        SendMessageW(h, CB_INSERTSTRING, i, reinterpret_cast<LPARAM>(T(t)));
+        ++i;
+    }
+    SetComboSel(id, sel);
+}
+
+void RetranslateUi() {
+    g.suppress = true;
+    for (const UiText& u : kUiTexts) SetText(u.id, T(u.text));
+    const Str cols[] = {S_COL_FILE, S_COL_TYPE, S_COL_LEN, S_COL_LEVEL, S_COL_STATUS};
+    for (int i = 0; i < 5; ++i) {
+        LVCOLUMNW c = {};
+        c.mask = LVCF_TEXT;
+        c.pszText = const_cast<wchar_t*>(T(cols[i]));
+        SendMessageW(g.list, LVM_SETCOLUMNW, i, reinterpret_cast<LPARAM>(&c));
+    }
+    ReplaceComboItems(IDC_PRESET, {S_PRESET_CUSTOM, S_PRESET_VOICE, S_PRESET_CLEAN, S_PRESET_RESET});
+    ReplaceComboItems(IDC_TARGET, {S_TARGET_AUTO, S_TARGET_UVP, S_TARGET_WAV, S_TARGET_MP3});
+    ReplaceComboItems(IDC_RATE, {S_RATE_ORIG});
+    ReplaceComboItems(IDC_NAME, {S_NAME_SAME});
+    ReplaceComboItems(IDC_LANG, {S_LANG_AUTO});
+    SendMessageW(Ctl(IDC_OUTDIR), EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(T(S_CUE_OUTDIR)));
+    for (int i = 0; i < int(g.items.size()); ++i) FillRow(i);
+    SendMessageW(g.status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(T(S_ST_READY)));
+    g.suppress = false;
+    UpdateInfoLabels();
+    InvalidateRect(g.wave, nullptr, FALSE);
+    InvalidateRect(g.wnd, nullptr, TRUE);
 }
 
 bool IsSoundControl(int id) {
@@ -1372,6 +1492,17 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case IDC_PLAYRES: StartPlayback(2); return 0;
         case IDC_STOP: StopPlayback(); return 0;
         case IDC_ABOUT: ShowAbout(); return 0;
+        case IDC_LANG:
+            if (code == CBN_SELCHANGE && !g.suppress) {
+                const int sel = ComboSel(IDC_LANG);
+                if (sel >= 0 && sel < 3 && sel != g.langMode) {
+                    g.langMode = sel;
+                    ApplyLanguageMode();
+                    RetranslateUi();
+                    SaveSettings();
+                }
+            }
+            return 0;
         case IDC_CONVERT: ConvertAll(); return 0;
         case IDC_OPENDIR:
             if (!g.lastOutDir.empty())
@@ -1431,7 +1562,8 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 int fsb::RunGui(const std::vector<fs::path>& files) {
     HINSTANCE inst = GetModuleHandleW(nullptr);
     g.inst = inst;
-    SelectLanguage(PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN);
+    g.langMode = ReadLanguageSetting();
+    ApplyLanguageMode();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_LISTVIEW_CLASSES | ICC_PROGRESS_CLASS | ICC_BAR_CLASSES |
                                                  ICC_STANDARD_CLASSES};

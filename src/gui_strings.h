@@ -24,10 +24,12 @@ enum Str {
     S_INFO_ORIG, S_INFO_RES, S_HINT_UVP,
     S_ABOUT, S_SUBTITLE,
     S_LBL_TARGET, S_TARGET_AUTO, S_TARGET_UVP, S_TARGET_WAV, S_TARGET_MP3, S_LBL_BITRATE,
+    S_LBL_LANG, S_LANG_AUTO,
     S_COUNT
 };
 
 const wchar_t* T(Str id);
 void SelectLanguage(bool german);
+bool IsGerman();
 
 } // namespace fsb
