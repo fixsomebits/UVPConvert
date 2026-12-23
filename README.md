@@ -11,6 +11,10 @@ Converts answering machine announcement files in the `uvp` format – as used by
 
 ## Graphical user interface
 
+![UVPConvert user interface (German)](docs/screenshots/gui_de.png)
+
+*The user interface, here in German. It follows the Windows display language (German or English).*
+
 Start `UVPConvert.exe` by double-click and drop files or folders onto the window (or use *Add files…* / *Add folder…*). Files dropped onto the program icon are opened in the GUI as well.
 
 - The file list shows the conversion (e.g. `uvp (Speex) → MP3`), length and level of every file.
