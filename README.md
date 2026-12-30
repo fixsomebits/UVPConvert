@@ -11,9 +11,14 @@ Converts answering machine announcement files in the `uvp` format – as used by
 
 ## Graphical user interface
 
+![UVPConvert user interface (English)](docs/screenshots/gui_en.png)
+
+<details>
+<summary>German user interface</summary>
+
 ![UVPConvert user interface (German)](docs/screenshots/gui_de.png)
 
-*The user interface, here in German.*
+</details>
 
 Start `UVPConvert.exe` by double-click and drop files or folders onto the window (or use *Add files…* / *Add folder…*). Files dropped onto the program icon are opened in the GUI as well.
 
@@ -145,6 +150,10 @@ cmake --build build --config Release
 ```
 
 On Windows this builds `UVPConvert.exe` (GUI and command line in one console-subsystem program; the manifest prevents a console window when it is started from Explorer on Windows 11 24H2 / Server 2025 and later – on older Windows a console window may flash up briefly). Tested with MinGW-w64 (GCC 13); the project is also set up for Visual Studio 2019/2022. On Linux only the command line part is built.
+
+## Roadmap
+
+- More languages for the user interface (next release)
 
 ## Disclaimer / Haftungsausschluss
 
