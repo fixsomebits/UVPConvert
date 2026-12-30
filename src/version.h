@@ -4,11 +4,11 @@
 #pragma once
 
 #define FSB_VERSION_MAJOR 1
-#define FSB_VERSION_MINOR 2
-#define FSB_VERSION_PATCH 9
+#define FSB_VERSION_MINOR 3
+#define FSB_VERSION_PATCH 0
 #define FSB_VERSION_BUILD 0
-#define FSB_VERSION_STRING "1.2.9"
-#define FSB_VERSION_FULL "1.2.9.0"
+#define FSB_VERSION_STRING "1.3.0"
+#define FSB_VERSION_FULL "1.3.0.0"
 
 #define FSB_PRODUCT_NAME "FixSomeBits UVPConvert"
 #define FSB_COMPANY "fixsomebits"

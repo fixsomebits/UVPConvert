@@ -117,6 +117,7 @@ const Pair kTexts[] = {
     {L"MP3-Bitrate", L"MP3 bit rate"},
     {L"Sprache", L"Language"},
     {L"Automatisch", L"Automatic"},
+    {L"Ausgabe wäre eine andere Datei der Liste – bitte anderen Ausgabeordner wählen", L"the output would be another file of the list – choose another output folder"},
 };
 
 static_assert(sizeof(kTexts) / sizeof(kTexts[0]) == S_COUNT, "one text pair per Str value");

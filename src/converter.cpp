@@ -4,6 +4,8 @@
 
 #include "converter.h"
 
+#include <new>
+
 namespace fsb {
 
 const char* FormatExtension(Format f) {
@@ -14,9 +16,22 @@ const char* FormatExtension(Format f) {
     }
 }
 
-bool LoadSource(const std::filesystem::path& file, SourceAudio& src, std::string& error) {
+namespace {
+bool LoadSourceImpl(const std::filesystem::path& file, SourceAudio& src, std::string& error) {
     src = SourceAudio();
     std::vector<uint8_t> data;
+    // Videos, disk images etc. (e.g. with "Add folder"): do not read gigabytes just to reject them.
+    uint64_t size = 0;
+    if (ReadFileHead(file, 65536, data, size) && size > (64ull << 20)) {
+        if (!LooksLikeWav(data) && !LooksLikeMp3(data)) {
+            error = "not a WAV, MP3 or uvp file";
+            return false;
+        }
+        if (size > (1ull << 30)) {
+            error = "file too large (maximum 1 GB)";
+            return false;
+        }
+    }
     if (!ReadFileBytes(file, data, error)) return false;
     if (LooksLikeWav(data)) {
         data.clear();
@@ -46,6 +61,17 @@ bool LoadSource(const std::filesystem::path& file, SourceAudio& src, std::string
     src.rate = UvpCodecRate(src.uvp.codec);
     return true;
 }
+} // namespace
+
+bool LoadSource(const std::filesystem::path& file, SourceAudio& src, std::string& error) {
+    try {
+        return LoadSourceImpl(file, src, error);
+    } catch (const std::bad_alloc&) {
+        src = SourceAudio();
+        error = "not enough memory";
+        return false;
+    }
+}
 
 Format ResolveTarget(const SourceAudio& src, Target t) {
     switch (t) {
@@ -56,7 +82,8 @@ Format ResolveTarget(const SourceAudio& src, Target t) {
     }
 }
 
-bool Render(const SourceAudio& src, const ConvertSettings& s, Rendered& out, std::string& error) {
+namespace {
+bool RenderImpl(const SourceAudio& src, const ConvertSettings& s, Rendered& out, std::string& error) {
     out = Rendered();
     out.format = ResolveTarget(src, s.target);
 
@@ -112,6 +139,17 @@ bool Render(const SourceAudio& src, const ConvertSettings& s, Rendered& out, std
     }
     return true;
 }
+} // namespace
+
+bool Render(const SourceAudio& src, const ConvertSettings& s, Rendered& out, std::string& error) {
+    try {
+        return RenderImpl(src, s, out, error);
+    } catch (const std::bad_alloc&) {
+        out = Rendered();
+        error = "not enough memory";
+        return false;
+    }
+}
 
 bool WriteRendered(const Rendered& r, const std::filesystem::path& out, std::string& error) {
     if (r.format == Format::Wav) {
@@ -153,6 +191,13 @@ std::filesystem::path DefaultOutputPath(const std::filesystem::path& in, const s
         out = folder / n;
     }
     return out;
+}
+
+bool SamePath(const std::filesystem::path& a, const std::filesystem::path& b) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (fs::exists(a, ec) && fs::exists(b, ec)) return fs::equivalent(a, b, ec);
+    return fs::weakly_canonical(a, ec) == fs::weakly_canonical(b, ec);
 }
 
 std::vector<uint8_t> MakeWavImage(const std::vector<float>& mono, int rate) {

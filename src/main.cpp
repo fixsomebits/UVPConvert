@@ -2,6 +2,7 @@
 // FixSomeBits UVPConvert - command line mode: converts answering machine files (uvp) to WAV and back
 // Copyright (c) 2026 Markus Debus
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -279,6 +280,11 @@ int ParseArgs(const std::vector<std::string>& args, const std::vector<fs::path>&
         }
     }
 
+    if (p.fadeInMs < 0 || p.fadeOutMs < 0) {
+        std::fprintf(stderr, "Error: fade times must not be negative\n");
+        return 2;
+    }
+
     // Presets only fill in what was not set explicitly.
     if (presetVoice) {
         if (p.highpassHz <= 0) p.highpassHz = 100;
@@ -339,7 +345,8 @@ void PrintLevels(const char* label, const std::vector<float>& s) {
     std::printf("  %-14s peak %6.1f dBFS, RMS %6.1f dBFS\n", label, PeakDb(s), RmsDb(s));
 }
 
-bool ConvertFile(const Options& o, const fs::path& in) {
+// written: results of this run so far
+bool ConvertFile(const Options& o, const fs::path& in, std::vector<fs::path>& written) {
     std::string err;
     SourceAudio src;
     if (!LoadSource(in, src, err)) {
@@ -359,7 +366,16 @@ bool ConvertFile(const Options& o, const fs::path& in) {
         std::fprintf(stderr, "Warning: %s: %zu incomplete bytes at the end ignored\n", U8(in).c_str(), src.uvp.trailingBytes);
     const Format target = ResolveTarget(src, o.target);
     const fs::path out = MakeOutputPath(o, in, src, target);
-    if (!o.overwrite && fs::exists(out)) {
+    // Even --overwrite must not replace another input file or a result of the same run.
+    auto isOut = [&](const fs::path& p) { return SamePath(p, out); };
+    if (std::any_of(written.begin(), written.end(), isOut) ||
+        (!SamePath(in, out) && std::any_of(o.inputs.begin(), o.inputs.end(), isOut))) {
+        std::fprintf(stderr, "Error: %s: the output %s is another file of this run (use --outdir or separate calls)\n",
+                     U8(in).c_str(), U8(out).c_str());
+        return false;
+    }
+    std::error_code ec;
+    if (!o.overwrite && fs::exists(out, ec)) {
         std::fprintf(stderr, "Error: %s already exists (use --overwrite)\n", U8(out).c_str());
         return false;
     }
@@ -381,6 +397,7 @@ bool ConvertFile(const Options& o, const fs::path& in) {
         std::fprintf(stderr, "Error: %s: %s\n", U8(in).c_str(), err.c_str());
         return false;
     }
+    written.push_back(out);
     if (!o.quiet) {
         if (o.proc.Any()) std::printf("  Processing:    %s\n", o.proc.Describe().c_str());
         PrintLevels("After:", r.samples);
@@ -408,7 +425,8 @@ int Run(const std::vector<std::string>& args, const std::vector<fs::path>& paths
         fs::create_directories(o.outDir, ec);
     }
     bool ok = true;
-    for (const fs::path& in : o.inputs) ok = ConvertFile(o, in) && ok;
+    std::vector<fs::path> written;
+    for (const fs::path& in : o.inputs) ok = ConvertFile(o, in, written) && ok;
     return ok ? 0 : 1;
 }
 

@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <memory>
@@ -92,7 +93,10 @@ struct Item {
     SourceAudio src;
     bool ok = false;
     std::wstring error;
-    std::wstring status;
+    // Result of the conversion; the text is made in StatusText(), so that it follows the language
+    enum class St { None, Done, Skipped, Failed, Clash } st = St::None;
+    std::wstring stDetail; // Done: file name, Failed: reason
+    bool stClipped = false, stLong = false;
 };
 
 struct App {
@@ -114,6 +118,7 @@ struct App {
     DWORD playStart = 0;
     double playSeconds = 0;
     fs::path lastOutDir;
+    std::function<std::wstring()> statusText; // text of the status bar in the current language
     int langMode = 0;            // 0 = automatic (Windows display language), 1 = German, 2 = English
 } g;
 
@@ -174,6 +179,7 @@ struct NumField {
     int id;
     Str label;
     double* target;
+    bool active; // greyed out fields are not checked and keep the default value
 };
 
 // Reads all controls. 'badLabel' receives the label of the first invalid field.
@@ -181,24 +187,28 @@ bool ReadSettings(ConvertSettings& cs, std::wstring& badLabel) {
     cs = ConvertSettings();
     ProcessOptions& p = cs.proc;
     double hp = 100, lp = 3800, dtx = -50;
+    const bool comp = Checked(IDC_COMPRESS);
+    const Target tgt = CurrentTargetFromIndex(ComboSel(IDC_TARGET));
+    const bool dtxOn = Checked(IDC_DTX) && (tgt == Target::Auto || tgt == Target::Uvp);
     const NumField fields[] = {
-        {IDC_NORMALIZE_V, S_CHK_NORMALIZE, &p.normalizeDb},
-        {IDC_GAIN, S_LBL_GAIN, &p.gainDb},
-        {IDC_COMP_THR, S_CHK_COMPRESS, &p.compThresholdDb},
-        {IDC_COMP_RATIO, S_LBL_RATIO, &p.compRatio},
-        {IDC_GATE_V, S_CHK_GATE, &p.gateThresholdDb},
-        {IDC_TRIM_V, S_CHK_TRIM, &p.trimThresholdDb},
-        {IDC_FADEIN, S_LBL_FADEIN, &p.fadeInMs},
-        {IDC_FADEOUT, S_LBL_FADEOUT, &p.fadeOutMs},
-        {IDC_HP_V, S_CHK_HP, &hp},
-        {IDC_LP_V, S_CHK_LP, &lp},
-        {IDC_BASS, S_LBL_BASS, &p.bassDb},
-        {IDC_BASS_F, S_LBL_BASS, &p.bassHz},
-        {IDC_TREBLE, S_LBL_TREBLE, &p.trebleDb},
-        {IDC_TREBLE_F, S_LBL_TREBLE, &p.trebleHz},
-        {IDC_DTX_V, S_CHK_DTX, &dtx},
+        {IDC_NORMALIZE_V, S_CHK_NORMALIZE, &p.normalizeDb, Checked(IDC_NORMALIZE)},
+        {IDC_GAIN, S_LBL_GAIN, &p.gainDb, true},
+        {IDC_COMP_THR, S_CHK_COMPRESS, &p.compThresholdDb, comp},
+        {IDC_COMP_RATIO, S_LBL_RATIO, &p.compRatio, comp},
+        {IDC_GATE_V, S_CHK_GATE, &p.gateThresholdDb, Checked(IDC_GATE)},
+        {IDC_TRIM_V, S_CHK_TRIM, &p.trimThresholdDb, Checked(IDC_TRIM)},
+        {IDC_FADEIN, S_LBL_FADEIN, &p.fadeInMs, true},
+        {IDC_FADEOUT, S_LBL_FADEOUT, &p.fadeOutMs, true},
+        {IDC_HP_V, S_CHK_HP, &hp, Checked(IDC_HP)},
+        {IDC_LP_V, S_CHK_LP, &lp, Checked(IDC_LP)},
+        {IDC_BASS, S_LBL_BASS, &p.bassDb, true},
+        {IDC_BASS_F, S_LBL_BASS, &p.bassHz, true},
+        {IDC_TREBLE, S_LBL_TREBLE, &p.trebleDb, true},
+        {IDC_TREBLE_F, S_LBL_TREBLE, &p.trebleHz, true},
+        {IDC_DTX_V, S_CHK_DTX, &dtx, dtxOn},
     };
     for (const NumField& f : fields) {
+        if (!f.active) continue;
         double v;
         if (!ParseNum(GetText(f.id), v)) {
             badLabel = T(f.label);
@@ -623,6 +633,29 @@ void SetItemText(int row, int col, const std::wstring& s) {
     SendMessageW(g.list, LVM_SETITEMTEXTW, row, reinterpret_cast<LPARAM>(&li));
 }
 
+std::wstring StatusText(const Item& it) {
+    switch (it.st) {
+    case Item::St::Skipped: return T(S_ST_SKIP);
+    case Item::St::Failed: return Fmt(T(S_ST_FAIL), it.stDetail.c_str());
+    case Item::St::Clash: return Fmt(T(S_ST_FAIL), T(S_ERR_CLASH));
+    case Item::St::Done: {
+        std::wstring s = L"→ " + it.stDetail;
+        if (it.stClipped) s += L"  (" + std::wstring(T(S_WARN_CLIP)) + L")";
+        if (it.stLong) s += L"  (" + std::wstring(T(S_WARN_LONG)) + L")";
+        return s;
+    }
+    default: return {};
+    }
+}
+
+void ShowStatus() {
+    SendMessageW(g.status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(g.statusText ? g.statusText().c_str() : T(S_ST_READY)));
+}
+void SetStatus(std::function<std::wstring()> text) {
+    g.statusText = std::move(text);
+    ShowStatus();
+}
+
 void FillRow(int row) {
     const Item& it = *g.items[row];
     SetItemText(row, 0, it.path.filename().wstring());
@@ -645,12 +678,11 @@ void FillRow(int row) {
     SetItemText(row, 1, from + L" → " + to);
     SetItemText(row, 2, Fmt(L"%.1f s", it.src.Seconds()));
     SetItemText(row, 3, Fmt(L"%.1f / %.1f dBFS", PeakDb(it.src.samples), RmsDb(it.src.samples)));
-    SetItemText(row, 4, it.status);
+    SetItemText(row, 4, StatusText(it));
 }
 
 void UpdateStatusCount() {
-    SendMessageW(g.status, SB_SETTEXTW, 0,
-                 reinterpret_cast<LPARAM>(Fmt(T(S_ST_LOADED), int(g.items.size())).c_str()));
+    SetStatus([] { return Fmt(T(S_ST_LOADED), int(g.items.size())); });
 }
 
 void SelectRow(int row) {
@@ -695,8 +727,10 @@ void AddPaths(const std::vector<fs::path>& paths) {
         std::error_code ec;
         if (fs::is_directory(p, ec)) {
             std::vector<fs::path> files;
-            for (const auto& e : fs::directory_iterator(p, ec))
-                if (e.is_regular_file(ec)) files.push_back(e.path());
+            for (fs::directory_iterator e(p, ec), end; !ec && e != end; e.increment(ec)) {
+                std::error_code ef;
+                if (e->is_regular_file(ef)) files.push_back(e->path());
+            }
             std::sort(files.begin(), files.end());
             for (const fs::path& f : files) AddFile(f, true);
         } else {
@@ -873,12 +907,12 @@ void ConvertAll() {
     SendMessageW(g.progress, PBM_SETRANGE32, 0, total);
     int done = 0;
     bool anyUvp = false;
+    std::vector<fs::path> written;
     for (int i = 0; i < total; ++i) {
         Item& it = *g.items[i];
         SendMessageW(g.progress, PBM_SETPOS, i, 0);
         if (!it.ok) continue;
-        SendMessageW(g.status, SB_SETTEXTW, 0,
-                     reinterpret_cast<LPARAM>(Fmt(T(S_ST_WORKING), it.path.filename().wstring().c_str()).c_str()));
+        SetStatus([&it] { return Fmt(T(S_ST_WORKING), it.path.filename().wstring().c_str()); });
         UpdateWindow(g.status);
 
         const Format target = ResolveTarget(it.src, cs.target);
@@ -887,13 +921,24 @@ void ConvertAll() {
         if (target == Format::Uvp && nameSel > 0) fixedName = Fmt(L"uvp.%d.000", nameSel - 1);
         const fs::path out = DefaultOutputPath(it.path, dir, it.src, target, fixedName);
 
+        it.stClipped = it.stLong = false;
+        // Another file of the list or a result of this run must not be replaced, not even with "overwrite".
+        bool clash = false;
+        for (const fs::path& w : written) clash = clash || SamePath(w, out);
+        for (const auto& o : g.items) clash = clash || (o->ok && o.get() != &it && SamePath(o->path, out));
+        if (clash) {
+            it.st = Item::St::Clash;
+            FillRow(i);
+            continue;
+        }
+
         std::error_code ec;
         if (!overwrite && fs::exists(out, ec)) {
             const int a = MessageBoxW(g.wnd, Fmt(T(S_MSG_EXISTS), out.wstring().c_str()).c_str(),
                                       Widen(FSB_PRODUCT_NAME).c_str(), MB_YESNOCANCEL | MB_ICONQUESTION);
             if (a == IDCANCEL) break;
             if (a == IDNO) {
-                it.status = T(S_ST_SKIP);
+                it.st = Item::St::Skipped;
                 FillRow(i);
                 continue;
             }
@@ -902,23 +947,28 @@ void ConvertAll() {
         Rendered r;
         std::string err;
         if (!Render(it.src, cs, r, err) || !WriteRendered(r, out, err)) {
-            it.status = Fmt(T(S_ST_FAIL), Widen(err).c_str());
+            it.st = Item::St::Failed;
+            it.stDetail = Widen(err);
         } else {
             ++done;
-            it.status = L"→ " + out.filename().wstring();
-            if (r.clipped) it.status += L"  (" + std::wstring(T(S_WARN_CLIP)) + L")";
+            written.push_back(out);
+            it.st = Item::St::Done;
+            it.stDetail = out.filename().wstring();
+            it.stClipped = r.clipped > 0;
             if (r.format == Format::Uvp) {
                 anyUvp = true;
-                if (r.uvp.seconds > 60.0) it.status += L"  (" + std::wstring(T(S_WARN_LONG)) + L")";
+                it.stLong = r.uvp.seconds > 60.0;
             }
             g.lastOutDir = dir;
         }
         FillRow(i);
     }
     SendMessageW(g.progress, PBM_SETPOS, total, 0);
-    std::wstring st = Fmt(T(S_ST_DONE), done, total);
-    if (anyUvp) st += L"   " + std::wstring(T(S_HINT_UVP));
-    SendMessageW(g.status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(st.c_str()));
+    SetStatus([=] {
+        std::wstring st = Fmt(T(S_ST_DONE), done, total);
+        if (anyUvp) st += L"   " + std::wstring(T(S_HINT_UVP));
+        return st;
+    });
     EnableWindow(Ctl(IDC_CONVERT), TRUE);
     EnableWindow(Ctl(IDC_OPENDIR), !g.lastOutDir.empty());
     SetCursor(oldCur);
@@ -984,8 +1034,8 @@ const std::vector<Row> kOutputRows = {
     {{{IDC_SILENCE, 0}}},
 };
 
-void LayoutRows(const std::vector<Row>& rows, int gx, int gy, int gw) {
-    const int rowH = S(28), ctlH = S(23), gap = S(4);
+void LayoutRows(const std::vector<Row>& rows, int gx, int gy, int gw, int rowH) {
+    const int ctlH = S(23), gap = S(4);
     int y = gy + S(24);
     for (const Row& row : rows) {
         int x = gx + S(12);
@@ -1076,27 +1126,37 @@ void Layout() {
     MoveWindow(Ctl(IDC_LANG), lr.left, lr.top, lr.right - lr.left, S(120), TRUE);
 
     const int bottomH = S(32);
-    const int optH = S(24) + 8 * S(28) + S(8);
-    const int prevH = S(24) + S(118) + S(8) + S(28) + S(10);
-    int filesH = cy - headerH - gap - prevH - gap - optH - gap - bottomH - m;
-    filesH = std::max(filesH, S(140));
+    // Not enough height (small screen, high scaling): first the waveform gets smaller, then the
+    // rows move together, and the four buttons of the file list go side by side.
+    int waveH = S(118), rowH = S(28);
+    auto rest = [&] {
+        return cy - headerH - gap - (S(70) + waveH) - gap - (S(32) + 8 * rowH) - gap - bottomH - m;
+    };
+    const int stacked = S(178);
+    if (rest() < stacked) waveH = std::max(S(56), waveH - (stacked - rest()));
+    if (rest() < stacked) rowH = S(25);
+    const int filesH = std::max(rest(), S(100));
+    const bool twoCols = filesH < stacked;
+    const int optH = S(32) + 8 * rowH;
+    const int prevH = S(70) + waveH;
 
     int y = headerH;
     // Files
     MoveWindow(Ctl(IDC_GRP_FILES), m, y, cx - 2 * m, filesH, TRUE);
     const int btnW = S(150), btnH = S(28);
-    MoveWindow(g.list, m + S(12), y + S(24), cx - 2 * m - S(24) - btnW - S(10), filesH - S(36), TRUE);
-    const int bx = cx - m - S(12) - btnW;
+    const int btnX = btnW + S(6), btnY = btnH + S(6);
+    const int bx = cx - m - S(12) - btnW - (twoCols ? btnX : 0);
+    MoveWindow(g.list, m + S(12), y + S(24), bx - S(10) - m - S(12), filesH - S(36), TRUE);
     MoveWindow(Ctl(IDC_ADD), bx, y + S(24), btnW, btnH, TRUE);
-    MoveWindow(Ctl(IDC_ADDDIR), bx, y + S(24) + btnH + S(6), btnW, btnH, TRUE);
-    MoveWindow(Ctl(IDC_REMOVE), bx, y + S(24) + 2 * (btnH + S(6)) + S(10), btnW, btnH, TRUE);
-    MoveWindow(Ctl(IDC_CLEAR), bx, y + S(24) + 3 * (btnH + S(6)) + S(10), btnW, btnH, TRUE);
+    MoveWindow(Ctl(IDC_ADDDIR), bx, y + S(24) + btnY, btnW, btnH, TRUE);
+    MoveWindow(Ctl(IDC_REMOVE), twoCols ? bx + btnX : bx, y + S(24) + (twoCols ? 0 : 2 * btnY + S(10)), btnW, btnH, TRUE);
+    MoveWindow(Ctl(IDC_CLEAR), twoCols ? bx + btnX : bx, y + S(24) + (twoCols ? btnY : 3 * btnY + S(10)), btnW, btnH, TRUE);
     y += filesH + gap;
 
     // Preview
     MoveWindow(Ctl(IDC_GRP_PREVIEW), m, y, cx - 2 * m, prevH, TRUE);
-    MoveWindow(g.wave, m + S(12), y + S(24), cx - 2 * m - S(24), S(118), TRUE);
-    const int py = y + S(24) + S(118) + S(8);
+    MoveWindow(g.wave, m + S(12), y + S(24), cx - 2 * m - S(24), waveH, TRUE);
+    const int py = y + S(24) + waveH + S(8);
     const int pb = S(118);
     MoveWindow(Ctl(IDC_PLAYORIG), m + S(12), py, pb, btnH, TRUE);
     MoveWindow(Ctl(IDC_PLAYRES), m + S(12) + pb + S(6), py, pb, btnH, TRUE);
@@ -1113,9 +1173,9 @@ void Layout() {
     MoveWindow(Ctl(IDC_GRP_SOUND), gx1, y, gw, optH, TRUE);
     MoveWindow(Ctl(IDC_GRP_FILTER), gx2, y, gw, optH, TRUE);
     MoveWindow(Ctl(IDC_GRP_OUTPUT), gx3, y, cx - m - gx3, optH, TRUE);
-    LayoutRows(kSoundRows, gx1, y, gw);
-    LayoutRows(kFilterRows, gx2, y, gw);
-    LayoutRows(kOutputRows, gx3, y, cx - m - gx3);
+    LayoutRows(kSoundRows, gx1, y, gw, rowH);
+    LayoutRows(kFilterRows, gx2, y, gw, rowH);
+    LayoutRows(kOutputRows, gx3, y, cx - m - gx3, rowH);
     y += optH + gap;
 
     // Bottom row
@@ -1283,6 +1343,7 @@ void CreateControls() {
     SendMessageW(lang, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Deutsch"));
     SendMessageW(lang, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"English"));
     SetComboSel(IDC_LANG, g.langMode);
+    SetWindowPos(lang, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // first in the tab order
 
     for (int id : {IDC_GRP_FILES, IDC_GRP_PREVIEW, IDC_GRP_SOUND, IDC_GRP_FILTER, IDC_GRP_OUTPUT})
         SetWindowPos(Ctl(id), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -1354,9 +1415,10 @@ void RetranslateUi() {
     ReplaceComboItems(IDC_LANG, {S_LANG_AUTO});
     SendMessageW(Ctl(IDC_OUTDIR), EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(T(S_CUE_OUTDIR)));
     for (int i = 0; i < int(g.items.size()); ++i) FillRow(i);
-    SendMessageW(g.status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(T(S_ST_READY)));
+    ShowStatus();
     g.suppress = false;
-    UpdateInfoLabels();
+    if (g.current >= 0 && !g.renderedOk) RecomputePreview(); // its error text
+    else UpdateInfoLabels();
     InvalidateRect(g.wave, nullptr, FALSE);
     InvalidateRect(g.wnd, nullptr, TRUE);
 }
@@ -1365,13 +1427,39 @@ bool IsSoundControl(int id) {
     return (id >= IDC_NORMALIZE && id <= IDC_LBL_FADEOUT_U) || (id >= IDC_HP && id <= IDC_LBL_EQHINT);
 }
 
+// Smallest window (at 96 dpi); Layout() still shows everything in it.
+const int kMinWidth = 1060, kMinHeight = 662;
+
+RECT WorkArea(HMONITOR m) {
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(m, &mi)) return mi.rcWork;
+    RECT r = {0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+    return r;
+}
+
+// Scaling so high that even the smallest window does not fit on the screen (e.g. 175 % on a
+// 1080p notebook): everything is drawn a little smaller, so that every button can be reached.
+int FittingDpi(int dpi, HMONITOR m) {
+    const RECT wa = WorkArea(m);
+    const int fit = std::min(MulDiv(96, wa.right - wa.left, kMinWidth), MulDiv(96, wa.bottom - wa.top, kMinHeight));
+    return std::max(72, std::min(dpi, fit));
+}
+
+// Moves the window into the work area of its monitor, smaller if necessary.
+void PlaceWindow(RECT r) {
+    const RECT wa = WorkArea(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST));
+    const int w = std::min(r.right - r.left, wa.right - wa.left), h = std::min(r.bottom - r.top, wa.bottom - wa.top);
+    const int x = std::max(wa.left, std::min(r.left, wa.right - w)), y = std::max(wa.top, std::min(r.top, wa.bottom - h));
+    SetWindowPos(g.wnd, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 void OnDpiChanged(int dpi, const RECT* suggested) {
-    g.dpi = dpi;
+    g.dpi = FittingDpi(dpi, suggested ? MonitorFromRect(suggested, MONITOR_DEFAULTTONEAREST)
+                                      : MonitorFromWindow(g.wnd, MONITOR_DEFAULTTONEAREST));
     ApplyFonts();
     SetListColumns();
-    if (suggested)
-        SetWindowPos(g.wnd, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
-                     suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+    if (suggested) PlaceWindow(*suggested);
     Layout();
 }
 
@@ -1390,20 +1478,20 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE:
         g.wnd = h;
-        g.dpi = WindowDpi(h);
+        g.dpi = FittingDpi(WindowDpi(h), MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST));
         CreateControls();
         ApplyFonts();
         SetListColumns();
         DragAcceptFiles(h, TRUE);
-        SendMessageW(g.status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(T(S_ST_READY)));
+        ShowStatus();
         return 0;
     case WM_SIZE:
         Layout();
         return 0;
     case WM_GETMINMAXINFO: {
         MINMAXINFO* mm = reinterpret_cast<MINMAXINFO*>(lp);
-        mm->ptMinTrackSize.x = S(1060);
-        mm->ptMinTrackSize.y = S(848);
+        mm->ptMinTrackSize.x = S(kMinWidth);
+        mm->ptMinTrackSize.y = S(kMinHeight);
         return 0;
     }
     case WM_DPICHANGED:
@@ -1599,11 +1687,13 @@ int fsb::RunGui(const std::vector<fs::path>& files) {
     RECT saved;
     if (LoadSettings(&saved)) {
         RECT test = saved;
-        if (MonitorFromRect(&test, MONITOR_DEFAULTTONULL))
-            SetWindowPos(w, nullptr, saved.left, saved.top, saved.right - saved.left, saved.bottom - saved.top,
-                         SWP_NOZORDER);
+        if (MonitorFromRect(&test, MONITOR_DEFAULTTONULL)) PlaceWindow(saved);
     } else {
-        SetWindowPos(w, nullptr, 0, 0, S(1140), S(928), SWP_NOMOVE | SWP_NOZORDER);
+        RECT r;
+        GetWindowRect(w, &r);
+        r.right = r.left + S(1140);
+        r.bottom = r.top + S(928);
+        PlaceWindow(r);
     }
     ShowWindow(w, SW_SHOWDEFAULT);
     UpdateWindow(w);

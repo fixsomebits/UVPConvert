@@ -164,6 +164,8 @@ std::vector<uint8_t> EncodeUvp(const std::vector<float>& samples16k, const UvpEn
             if (e - f < 3) std::fill(quiet.begin() + static_cast<std::ptrdiff_t>(f), quiet.begin() + static_cast<std::ptrdiff_t>(e), false);
             f = e;
         }
+        // A file needs at least one audio packet: they show which variant it is.
+        if (frames && std::find(quiet.begin(), quiet.end(), false) == quiet.end()) quiet[0] = false;
     }
 
     // Quiet frames are not passed through the encoder, so encoder and decoder

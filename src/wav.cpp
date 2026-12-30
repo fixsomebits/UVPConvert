@@ -4,6 +4,7 @@
 
 #include "wav.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -47,6 +48,16 @@ bool ReadFileBytes(const std::filesystem::path& file, std::vector<uint8_t>& data
     return true;
 }
 
+bool ReadFileHead(const std::filesystem::path& file, size_t n, std::vector<uint8_t>& head, uint64_t& size) {
+    std::ifstream in(file, std::ios::binary | std::ios::ate);
+    const std::streamoff end = in ? std::streamoff(in.tellg()) : -1;
+    if (end < 0) return false;
+    size = static_cast<uint64_t>(end);
+    head.resize(static_cast<size_t>(std::min<uint64_t>(n, size)));
+    in.seekg(0, std::ios::beg);
+    return head.empty() || bool(in.read(reinterpret_cast<char*>(head.data()), std::streamsize(head.size())));
+}
+
 bool WriteFileBytes(const std::filesystem::path& file, const std::vector<uint8_t>& data,
                     std::string& error) {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -55,6 +66,7 @@ bool WriteFileBytes(const std::filesystem::path& file, const std::vector<uint8_t
         return false;
     }
     out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    out.close(); // the last part is only written here
     if (!out) {
         error = "write error";
         return false;
@@ -168,7 +180,7 @@ std::vector<int16_t> ToInt16(const std::vector<float>& samples, size_t& clipped)
     clipped = 0;
     std::vector<int16_t> out(samples.size());
     for (size_t i = 0; i < samples.size(); ++i) {
-        double v = std::lround(samples[i] * 32768.0);
+        double v = std::round(samples[i] * 32768.0); // not lround: long has only 32 bits on Windows
         if (v > 32767) {
             v = 32767;
             ++clipped;

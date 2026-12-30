@@ -34,6 +34,8 @@ std::vector<int16_t> ToInt16(const std::vector<float>& samples, size_t& clipped)
 bool LooksLikeWav(const std::vector<uint8_t>& data);
 
 bool ReadFileBytes(const std::filesystem::path& file, std::vector<uint8_t>& data, std::string& error);
+// The first n bytes and the size of a file, to find out what it is without reading all of it.
+bool ReadFileHead(const std::filesystem::path& file, size_t n, std::vector<uint8_t>& head, uint64_t& size);
 bool WriteFileBytes(const std::filesystem::path& file, const std::vector<uint8_t>& data,
                     std::string& error);
 

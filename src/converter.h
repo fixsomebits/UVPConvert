@@ -73,6 +73,9 @@ std::filesystem::path DefaultOutputPath(const std::filesystem::path& in, const s
                                         const SourceAudio& src, Format target,
                                         const std::filesystem::path& name = {});
 
+// Do both paths mean the same file?
+bool SamePath(const std::filesystem::path& a, const std::filesystem::path& b);
+
 // Builds a 16-bit PCM WAV file image in memory (for playback).
 std::vector<uint8_t> MakeWavImage(const std::vector<float>& mono, int rate);
 

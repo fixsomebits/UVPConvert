@@ -39,7 +39,7 @@ Input formats are detected from the file content: `uvp` (G.722 or older Speex), 
 UVPConvert uvp.0.000                                   -> uvp.0.000.mp3
 UVPConvert --to wav uvp.0.000                          -> uvp.0.000.wav
 UVPConvert --bitrate 96 uvp.0.000                      -> uvp.0.000.mp3, 96 kbit/s
-UVPConvert --preset voice --rate 44100 uvp.0.000       louder, cleaner, 44.1 kHz WAV
+UVPConvert --to wav --preset voice --rate 44100 uvp.0.000   louder, more even, 44.1 kHz WAV
 UVPConvert --trim --normalize -o uvp.0.000 greeting.mp3
 UVPConvert -i uvp.0.000 greeting.mp3                   show information only
 ```
